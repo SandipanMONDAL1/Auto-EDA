@@ -1,0 +1,50 @@
+# Production-style stack:  docker compose up -d --build
+# Reads variables from ./.env (copy .env.example). Frontend: :3000, Backend: :8000.
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    image: auto-eda-backend:latest
+    container_name: auto-eda-backend
+    restart: unless-stopped
+    # The state dir is mounted at the same absolute path as on the host, and used as the
+    # working directory, so uploads/ and output/ resolve to real host paths for the sandbox.
+    working_dir: ${STATE_DIR:-/opt/auto-eda}/run
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      HF_HOME: ${STATE_DIR:-/opt/auto-eda}/hf_cache
+    volumes:
+      - ${STATE_DIR:-/opt/auto-eda}:${STATE_DIR:-/opt/auto-eda}
+      # Lets the backend start the CSV sandbox container (dashboard generation).
+      # WARNING: access to docker.sock is root-equivalent on the host.
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: frontend
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+    image: auto-eda-frontend:latest
+    container_name: auto-eda-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_started

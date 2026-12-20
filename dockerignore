@@ -1,0 +1,24 @@
+.git
+**/node_modules
+**/.next
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/venv
+
+# secrets
+**/.env
+**/.env.*
+
+# runtime state (lives in a volume, never in the image)
+backend/uploads
+backend/output
+backend/lancedb
+backend/*.sqlite3
+backend/agno.db*
+
+# not needed in images
+k8s
+docker-compose*.yml
+Dockerfile
+*.md

@@ -1,0 +1,155 @@
+.container {
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--foreground);
+}
+
+.main {
+    max-width: 900px;
+    margin: auto;
+    padding: 35px 20px 60px;
+}
+
+.heading {
+    margin-bottom: 35px;
+}
+
+.heading button {
+    background: transparent;
+    border: none;
+    color: #888;
+    cursor: pointer;
+    font-size: 14px;
+    margin-bottom: 20px;
+}
+
+.heading button:hover {
+    color: var(--foreground);
+}
+
+.heading h1 {
+    font-size: 25px;
+    font-weight: 700;
+}
+
+.messages {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+}
+
+.userMessage {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.assistantMessage {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.avatar {
+    min-width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--foreground);
+    color: var(--background);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.messageContent {
+    max-width: 85%;
+    line-height: 1.8;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.userMessage .messageContent {
+    background: var(--card, #88888818);
+    padding: 12px 17px;
+    border-radius: 17px 17px 4px 17px;
+}
+
+.assistantMessage .messageContent {
+    flex: 1;
+}
+
+.messageContent pre {
+    overflow-x: auto;
+    padding: 15px;
+    border-radius: 10px;
+    background: var(--card, #88888818);
+}
+
+.messageContent code {
+    overflow-wrap: anywhere;
+}
+
+.messageContent table {
+    border-collapse: collapse;
+    width: 100%;
+    display: block;
+    overflow-x: auto;
+}
+
+.messageContent th,
+.messageContent td {
+    border: 1px solid #88888850;
+    padding: 9px;
+    text-align: left;
+}
+
+.messageContent img {
+    max-width: 100%;
+    border-radius: 10px;
+}
+
+.center {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 15px;
+    color: #888;
+}
+
+.center button {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--foreground);
+    color: var(--background);
+}
+
+.loader {
+    width: 30px;
+    height: 30px;
+    border: 3px solid #88888830;
+    border-top-color: var(--foreground);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 600px) {
+    .main {
+        padding: 25px 15px;
+    }
+
+    .messageContent {
+        max-width: 92%;
+        font-size: 14px;
+    }
+}

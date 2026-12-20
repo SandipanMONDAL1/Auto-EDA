@@ -1,0 +1,160 @@
+# Create the secret first (never commit real values):
+#   kubectl create secret generic auto-eda-secrets \
+#     --from-literal=OPENROUTER_API_KEY=... \
+#     --from-literal=CLERK_SECRET_KEY=...
+#
+# Replace the image names with your registry, then build from the repo root:
+#   docker build --target backend  -t <registry>/auto-eda-backend:1.0.0 .
+#   docker build --target frontend --build-arg NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_... \
+#                -t <registry>/auto-eda-frontend:1.0.0 .
+#   docker push <registry>/auto-eda-backend:1.0.0 && docker push <registry>/auto-eda-frontend:1.0.0
+
+# ---------- Persistent storage for SQLite, LanceDB, uploads, dashboards ----------
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: auto-eda-backend-state
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+# ---------- Backend ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auto-eda-backend
+  labels:
+    app: auto-eda-backend
+spec:
+  replicas: 1                 # SQLite + RWO volume: keep a single replica
+  strategy:
+    type: Recreate            # the RWO volume cannot be attached to two pods at once
+  selector:
+    matchLabels:
+      app: auto-eda-backend
+  template:
+    metadata:
+      labels:
+        app: auto-eda-backend
+    spec:
+      containers:
+        - name: backend
+          image: your-registry/auto-eda-backend:1.0.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /opt/auto-eda/run
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auto-eda-secrets
+                  key: OPENROUTER_API_KEY
+            - name: HF_HOME
+              value: /opt/auto-eda/hf_cache
+            # The backend talks to the Docker-in-Docker sidecar below to run the dashboard sandbox.
+            - name: DOCKER_HOST
+              value: tcp://127.0.0.1:2375
+          volumeMounts:
+            - name: state
+              mountPath: /opt/auto-eda
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+
+        # Docker-in-Docker sidecar: needed because dashboard.py runs `docker run`.
+        # It must mount the state volume at the SAME path as the backend container.
+        # Requires `privileged`; if your cluster forbids that, dashboard generation
+        # will not work (chat features are unaffected).
+        - name: dind
+          image: docker:27-dind
+          securityContext:
+            privileged: true
+          env:
+            - name: DOCKER_TLS_CERTDIR
+              value: ""      # plain TCP on :2375, reachable only inside the pod/cluster network
+          volumeMounts:
+            - name: state
+              mountPath: /opt/auto-eda
+            - name: dind-storage
+              mountPath: /var/lib/docker
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: auto-eda-backend-state
+        - name: dind-storage
+          emptyDir: {}
+---
+# ---------- Frontend ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auto-eda-frontend
+  labels:
+    app: auto-eda-frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: auto-eda-frontend
+  template:
+    metadata:
+      labels:
+        app: auto-eda-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: your-registry/auto-eda-frontend:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: CLERK_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auto-eda-secrets
+                  key: CLERK_SECRET_KEY
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi

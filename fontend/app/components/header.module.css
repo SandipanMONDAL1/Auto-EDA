@@ -1,0 +1,146 @@
+
+.header {
+    width: 100%;
+    height: 72px;
+    padding: 0 5%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255, 255, 255, 0.9);
+    border-bottom: 1px solid #e5e7eb;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(16px);
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    cursor: pointer;
+}
+
+.logoIcon {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 11px;
+    background: #2563eb;
+    color: white;
+    font-size: 21px;
+}
+
+.logo h2 {
+    font-size: 21px;
+    font-weight: 750;
+    letter-spacing: -0.8px;
+    color: #111827;
+    margin: 0;
+}
+
+.logo h2 span {
+    color: #2563eb;
+}
+
+.headerActions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.headerActions button {
+    height: 40px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.historyBtn,
+.dashboardBtn {
+    background: white;
+    color: #374151;
+    border: 1px solid #e5e7eb;
+}
+
+.historyBtn:hover,
+.dashboardBtn:hover {
+    background: #f3f4f6;
+    border-color: #cbd5e1;
+}
+
+.newChatBtn {
+    background: #2563eb;
+    color: white;
+    border: 1px solid #2563eb;
+    border-radius: 9px;
+    padding: 0 16px;
+    height: 2rem;
+    padding-top: 0.2rem;
+}
+
+.newChatBtn:hover {
+    background: #1d4ed8;
+    transform: translateY(-1px);
+}
+
+.backBtn {
+    background: #f3f4f6;
+    color: #374151;
+    border: 1px solid #e5e7eb;
+}
+
+.backBtn:hover {
+    background: #e5e7eb;
+}
+
+@media (max-width: 600px) {
+    .header {
+        height: 64px;
+        padding: 0 12px;
+    }
+
+    .logo {
+        gap: 7px;
+    }
+
+    .logoIcon {
+        width: 32px;
+        height: 32px;
+        font-size: 18px;
+    }
+
+    .logo h2 {
+        font-size: 16px;
+    }
+
+    .headerActions {
+        gap: 5px;
+    }
+
+    .headerActions button {
+        height: 35px;
+        padding: 0 9px;
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 380px) {
+    .header {
+        padding: 0 8px;
+    }
+
+    .headerActions button {
+        padding: 0 6px;
+        font-size: 10px;
+    }
+}

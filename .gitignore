@@ -1,0 +1,58 @@
+# ---------- Secrets / environment ----------
+.env
+.env.*
+!.env.example
+*.pem
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---------- Backend runtime data ----------
+# SQLite databases (users, agent memory/history)
+backend/*.sqlite3
+backend/agno.db
+backend/agno.db-shm
+backend/agno.db-wal
+agno.db*
+
+# LanceDB vector store (regenerated at runtime)
+backend/lancedb/
+
+# User uploads and generated dashboards
+backend/uploads/
+backend/output/
+
+# ---------- Node / Next.js (fontend/) ----------
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+fontend/.next/
+fontend/out/
+fontend/build/
+fontend/coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ---------- Editors / OS ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
