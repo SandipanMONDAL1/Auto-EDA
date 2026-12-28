@@ -1,18 +1,22 @@
+
 import os
-import subprocess
+import re
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pandas as pd
 
 from agno.agent import Agent
 from agno.db.sqlite import SqliteDb
 from agno.models.openrouter import OpenRouter
+from agno.tools.csv_toolkit import CsvTools
 
 
 # ---------------- CONFIG ----------------
 
-API_KEY = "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"
-MODEL_ID = "openrouter/free"
-IMAGE = "csv-sandbox"
+API_KEY = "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"
+MODEL_ID = "nvidia/nemotron-3.5-lightning:free"
 
 DATA_DIR = Path("uploads").resolve()
 OUT_DIR = Path("output").resolve()
@@ -20,220 +24,168 @@ OUT_DIR = Path("output").resolve()
 DATA_DIR.mkdir(exist_ok=True)
 OUT_DIR.mkdir(exist_ok=True)
 
-
-# ---------------- DOCKERFILE ----------------
-
-DOCKERFILE = """
-FROM python:3.12-slim
-
-RUN pip install --no-cache-dir \
-    pandas \
-    numpy \
-    matplotlib \
-    seaborn \
-    scipy \
-    openpyxl \
-    xlrd \
-    plotly
-
-WORKDIR /work
-"""
-
-
-# ---------------- DOCKER SETUP ----------------
-
-def setup_docker():
-
-    result = subprocess.run(
-        ["docker", "image", "inspect", IMAGE],
-        capture_output=True
-    )
-
-    if result.returncode == 0:
-        return
-
-    subprocess.run(
-        ["docker", "build", "-t", IMAGE, "-"],
-        input=DOCKERFILE,
-        text=True,
-        check=True
-    )
-
-
-# ---------------- DATA FILES ----------------
-
-def list_files():
-
-    extensions = [".csv", ".xls", ".xlsx"]
-
-    files = [
-        file.name
-        for file in DATA_DIR.iterdir()
-        if file.suffix.lower() in extensions
-    ]
-
-    return "\n".join(files) or "No files found."
-
-
-# ---------------- PYTHON EXECUTION ----------------
-
-def run_python(code: str):
-
-    command = [
-        "docker", "run", "--rm", "-i",
-        "--network", "none",
-        "--memory", "512m",
-        "--cpus", "1",
-        "-e", "MPLBACKEND=Agg",
-        "-e", "PYTHONIOENCODING=utf-8",
-        "-v", f"{DATA_DIR}:/data:ro",
-        "-v", f"{OUT_DIR}:/output",
-        IMAGE,
-        "python", "-X", "utf8", "-"
-    ]
-
-    try:
-
-        result = subprocess.run(
-            command,
-            input=code,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=180
-        )
-
-        return (
-            result.stdout + result.stderr
-        )[:6000] or "No output"
-
-    except subprocess.TimeoutExpired:
-
-        return "Execution timed out."
-
-# ---------------- AGNO AGENT ----------------
-
-agent = Agent(
-    id="dashboard-agent",
-    name="AI Dashboard Assistant",
-
-    model=OpenRouter(
-        id=MODEL_ID,
-        api_key=API_KEY
-    ),
-
-    db=SqliteDb(
-        db_file="agno.db"
-    ),
-
-    tools=[
-        list_files,
-        run_python
-    ],
-
-    add_history_to_context=True,
-    markdown=True,
-
-    instructions=[
-    "You are a professional data analyst.",
-    "Dataset files are available inside /data.",
-    "Always call list_files first.",
-    "Use run_python to inspect and analyze the dataset.",
-    "Perform data inspection and dashboard generation efficiently.",
-    "Avoid unnecessary tool calls.",
-    "Do not repeat successful Python executions.",
-    "Generate 4-6 meaningful Plotly charts.",
-    "Use actual dataset values.",
-    "Use Plotly.js CDN.",
-    "Keep everything inside one HTML file.",
-    "Do not save HTML files yourself.",
-    "Return complete HTML code only.",
-    "do not give any text like **Complete HTML dashboard (one file, uses Plotly.js CDN, all charts built from the actual dataset)** directly write the html",
-    "write correct vanella js",
-    "always recheck the html dashboard before giving the result"
-]
-)
+db = SqliteDb(db_file="agno.db")
 
 
 # ---------------- DASHBOARD GENERATOR ----------------
 
 def AIdashboard(name, userid):
 
-    try:
+    file_path = DATA_DIR / Path(name).name
 
-        setup_docker()
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Dataset not found: {file_path}")
 
-        # Check uploaded file
+    with TemporaryDirectory() as temp_dir:
 
-        file_path = DATA_DIR / Path(name).name
+        # CSV FILE
 
-        if not file_path.exists():
-            raise FileNotFoundError(
-                f"Dataset not found: {file_path}"
-            )
+        if file_path.suffix.lower() == ".csv":
 
-        # Generate dashboard
+            csv_files = [file_path]
+
+        # EXCEL FILE WITH MULTIPLE SHEETS
+
+        elif file_path.suffix.lower() in [".xlsx", ".xls"]:
+
+            csv_files = []
+
+            with pd.ExcelFile(file_path) as excel:
+
+                for i, sheet in enumerate(excel.sheet_names):
+
+                    df = pd.read_excel(
+                        excel,
+                        sheet_name=sheet
+                    )
+
+                    sheet_name = re.sub(r"[^\w-]", "_", sheet)
+
+                    csv_path = (
+                        Path(temp_dir) / f"{i}_{sheet_name}.csv"
+                    )
+
+                    df.to_csv(csv_path, index=False)
+
+                    csv_files.append(csv_path)
+
+        else:
+            raise ValueError("Unsupported file format")
+
+        # AGNO DASHBOARD AGENT
+
+        agent = Agent(
+            id="dashboard-agent",
+            name="AI Dashboard Assistant",
+
+            model=OpenRouter(
+                id=MODEL_ID,
+                api_key=API_KEY
+            ),
+
+            db=db,
+
+            tools=[
+                CsvTools(
+                    csvs=csv_files,
+                    enable_list_csv_files=True,
+                    enable_get_columns=True,
+                    enable_query_csv_file=True,
+                    enable_read_csv_file=False
+                )
+            ],
+
+            add_history_to_context=False,
+            markdown=False,
+
+            instructions=[
+                "You are a professional data analyst.",
+                "First list all available CSV files.",
+                "Inspect column names and data types.",
+                "Each CSV may represent an Excel worksheet.",
+                "Use query_csv_file for all calculations.",
+                "Use SQL aggregation to analyze all rows.",
+                "Analyze all relevant Excel worksheets.",
+                "Use only read-only SELECT queries.",
+                "Check missing values and statistical information.",
+                "Never invent data or statistical results.",
+                "Avoid unnecessary and repeated tool calls.",
+                "Return compact aggregated query results.",
+                "Generate 4-6 meaningful Plotly charts when appropriate.",
+                "Generate relevant KPI cards.",
+                "Use actual calculated dataset values.",
+                "Use Plotly.js CDN.",
+                "Create a professional white-themed dashboard.",
+                "Use responsive CSS grid layouts.",
+                "Use correct vanilla JavaScript.",
+                "Embed calculated chart data inside JavaScript.",
+                "Do not fetch external dataset files.",
+                "Keep HTML, CSS and JavaScript in one HTML file.",
+                "Do not generate Python code.",
+                "Do not save any files yourself.",
+                "Check that every Plotly chart has a valid container.",
+                "Return complete HTML code only.",
+                "Start with <!DOCTYPE html>.",
+                "End with </html>.",
+                "Do not include Markdown code fences or explanations.",
+                "At least generate 6 chart and not more than 8 charts with 4 to KPI"
+            ]
+        )
+
+        # GENERATE DASHBOARD
 
         response = agent.run(
             f"""
-            Analyze the dataset named {Path(name).name}.
+            Analyze the dataset named {file_path.name}.
 
-            Inspect its columns, data types, missing values
-            and statistical information.
+            Generate a beautiful, interactive and responsive
+            HTML dashboard using the available CSV files.
 
-            Generate a beautiful, professional and responsive
-            HTML dashboard with multiple meaningful Plotly charts.
+            Include meaningful KPIs, charts and insights.
 
-            All charts must use actual dataset values.
+            Use SQL queries to calculate actual values.
 
-            Use Plotly.js CDN.
-
-            Keep everything inside ONE HTML file.
-
-            Do not save any files.
-
-            Return only the complete HTML code.
+            Return only the complete HTML dashboard.
             """,
 
             user_id=userid,
             stream=False
         )
 
-        # Get HTML response
+        # EXTRACT HTML
 
         html = response.content
 
-        if not html:
+        if not isinstance(html, str) or not html.strip():
             raise ValueError("AI returned an empty response.")
 
         html = html.strip()
 
-        # Remove Markdown code fences
+        # REMOVE EXTRA TEXT AND MARKDOWN
 
-        if html.startswith("```"):
+        start = html.lower().find("<!doctype html>")
 
-            html = html.split("\n", 1)[1]
+        if start == -1:
+            start = html.lower().find("<html")
 
-            html = html.rsplit("```", 1)[0].strip()
+        end = html.lower().rfind("</html>")
 
-        # Save only ONE HTML file
+        if start == -1 or end == -1:
+            raise ValueError("AI returned incomplete HTML.")
+
+        html = html[start:end + len("</html>")]
+
+        # SAVE ONLY ONE HTML FILE
 
         filename = (
-            f"{datetime.now():%Y%m%d_%H%M%S}_dashboard.html"
+            f"{datetime.now():%Y%m%d_%H%M%S_%f}_dashboard.html"
         )
 
-        path = OUT_DIR / filename
+        output_path = OUT_DIR / filename
 
-        path.write_text(
+        output_path.write_text(
             html,
             encoding="utf-8"
         )
 
-        return str(path)
-
-    except Exception as e:
-
-        print("Dashboard Error:", e)
-
-        raise
+        return str(output_path)
